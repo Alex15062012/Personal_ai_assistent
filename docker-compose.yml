@@ -1,0 +1,85 @@
+# Локальная разработка. Для домена my-n8npro.ru — docker-compose.prod.yml.
+version: '3.9'
+
+services:
+  # --- PostgreSQL Database ---
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai-assistant-db
+    environment:
+      POSTGRES_USER: aiuser
+      POSTGRES_PASSWORD: aipassword
+      POSTGRES_DB: ai_assistant
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiuser -d ai_assistant"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- Backend API ---
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-assistant-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - uploads_data:/app/uploads
+      - ./backend:/app  # For development hot-reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # --- Python Executor Sandbox ---
+  # Запускается по требованию при вызове execute_python
+  python-sandbox:
+    build:
+      context: ./backend/docker/python-sandbox
+      dockerfile: Dockerfile
+    image: ai-assistant-python-sandbox:latest
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+
+  # --- PDF Processor (Tesseract OCR) ---
+  # Встроен в backend, но образ можно собрать отдельно
+  pdf-processor:
+    build:
+      context: ./backend/docker/pdf-processor
+      dockerfile: Dockerfile
+    image: ai-assistant-pdf-processor:latest
+
+  # --- DOC Processor (LibreOffice) ---
+  doc-processor:
+    build:
+      context: ./backend/docker/doc-processor
+      dockerfile: Dockerfile
+    image: ai-assistant-doc-processor:latest
+
+  # --- Frontend ---
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ai-assistant-frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  uploads_data:

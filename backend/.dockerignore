@@ -1,0 +1,12 @@
+.venv
+venv
+__pycache__
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.env
+*.db
+auth_state.json
+uploads
+tests
+*.md

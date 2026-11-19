@@ -1,0 +1,29 @@
+{
+	email {$ACME_EMAIL:admin@my-n8npro.ru}
+}
+
+(app) {
+	encode gzip
+
+	# API и файлы идут сразу в backend. flush_interval -1 не буферизует SSE.
+	@backend path /api/* /uploads/*
+	handle @backend {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}
+
+# Сертификат только на домен. A-запись домена должна указывать на 195.208.120.200.
+my-n8npro.ru, www.my-n8npro.ru {
+	import app
+}
+
+# Прямой заход по IP сервера, пока DNS ещё не переключён. Без HTTPS: сертификат на IP не выпускается.
+http://195.208.120.200 {
+	import app
+}

@@ -1,0 +1,91 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-assistant"
+version = "0.1.0"
+description = "Universal AI Assistant with Web Interface"
+requires-python = ">=3.12"
+dependencies = [
+    # Web Framework
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.9",
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    # passlib 1.7.4 is incompatible with bcrypt 5.x (self-test uses a >72-byte
+    # password which bcrypt 5 rejects). Pin to the 4.0.x line.
+    "bcrypt>=4.0,<4.1",
+    "python-dotenv>=1.0.0",
+
+    # AI / OpenAI Compatible
+    "openai>=1.51.0",
+    "httpx>=0.27.0",
+
+    # Database
+    "sqlalchemy[asyncio]>=2.0.35",
+    "greenlet>=3.0.0",
+    "asyncpg>=0.30.0",
+    "alembic>=1.14.0",
+    # Sync DB driver for Alembic migrations (DATABASE_URL_SYNC uses psycopg2)
+    "psycopg2-binary>=2.9.0",
+
+    # File Processing
+    "pandas>=2.2.0",
+    "openpyxl>=3.1.0",
+    "xlrd>=2.0.0",
+    "python-docx>=1.1.0",
+    "pdfplumber>=0.11.0",
+    "pymupdf>=1.24.0",
+    "pytesseract>=0.3.10",
+    "Pillow>=10.0.0",
+    "reportlab>=4.2.0",
+
+    # Utilities
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+    "python-slugify>=8.0.0",
+    "aiofiles>=24.1.0",
+    "python-dateutil>=2.9.0",
+
+    # Logging
+    "structlog>=24.4.0",
+
+    # Testing
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+    "coverage>=7.6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "pre-commit>=4.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.isort]
+known-first-party = ["app"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

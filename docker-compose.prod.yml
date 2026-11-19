@@ -1,0 +1,103 @@
+# Продакшен-стек AI-ассистента для https://my-n8npro.ru
+# Сервер: 195.208.120.200 (A-запись домена должна указывать сюда).
+#
+# На этом сервере (порты 80 и 443 открыты):
+#   cp deploy/.env.prod.example .env
+#   # впишите PROXY_API_KEY, POSTGRES_PASSWORD и оба секрета
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Локальная разработка по-прежнему: docker compose up --build (docker-compose.yml).
+
+name: ai-assistant
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aiuser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ai_assistant
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiuser -d ai_assistant"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aiuser:${POSTGRES_PASSWORD}@postgres:5432/ai_assistant
+      DATABASE_URL_SYNC: postgresql+psycopg2://aiuser:${POSTGRES_PASSWORD}@postgres:5432/ai_assistant
+      ALLOWED_ORIGINS: https://my-n8npro.ru,https://www.my-n8npro.ru,http://195.208.120.200
+      UPLOAD_DIR: /data/uploads
+      AUTH_STATE_FILE: /data/auth_state.json
+      # Не подменять Docker-песочницу обычным exec, если сокет недоступен.
+      PYTHON_EXECUTOR_FALLBACK_ENABLED: "false"
+      # Тот же путь на хосте и в контейнере: docker run -v видит каталог демона.
+      TMPDIR: /var/lib/ai-assistant/executor
+    volumes:
+      - assistant_data:/data
+      - /var/lib/ai-assistant/executor:/var/lib/ai-assistant/executor
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+
+  # Образ песочницы только собирается и помечается тегом.
+  # Контейнер сразу завершается: его запускает backend через docker run.
+  python-sandbox:
+    build:
+      context: ./backend/docker/python-sandbox
+    image: ai-assistant-python-sandbox:latest
+    restart: "no"
+    entrypoint: ["python", "-c", "print('sandbox image ready')"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-admin@my-n8npro.ru}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  assistant_data:
+  caddy_data:
+  caddy_config:
