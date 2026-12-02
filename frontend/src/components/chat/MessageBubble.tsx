@@ -23,7 +23,7 @@ export function MessageBubble({ message, isLast }: MessageBubbleProps) {
   }
 
   return (
-    <div className={`flex gap-4 px-6 ${isUser ? '' : 'bg-muted/20'}`}>
+    <div className={`flex gap-3 px-3 py-3 sm:gap-4 sm:px-6 ${isUser ? '' : 'bg-muted/20'}`}>
       {/* Avatar */}
       <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
         isUser
@@ -89,9 +89,9 @@ export function MessageBubble({ message, isLast }: MessageBubbleProps) {
         {message.attachments && message.attachments.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3">
             {message.attachments.map((file) => (
-              <div key={file.id} className="flex items-center gap-2 px-3 py-1.5 bg-muted/40 rounded-lg text-xs">
+              <div key={file.id} className="flex max-w-full items-center gap-2 rounded-lg bg-muted/40 px-3 py-1.5 text-xs">
                 <span className="text-muted-foreground">📎</span>
-                <span className="text-foreground">{file.original_filename}</span>
+                <span className="max-w-[12rem] truncate text-foreground sm:max-w-xs">{file.original_filename}</span>
                 <span className="text-muted-foreground">({(file.file_size / 1024).toFixed(1)} КБ)</span>
               </div>
             ))}

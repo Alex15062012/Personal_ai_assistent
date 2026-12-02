@@ -1,8 +1,13 @@
 import { Plus, Search, Trash2, Edit3 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useChatStore } from '@/stores/chatStore'
 
-export function Sidebar() {
+interface SidebarProps {
+  open: boolean
+  onClose: () => void
+}
+
+export function Sidebar({ open, onClose }: SidebarProps) {
   const {
     conversations,
     currentConversation,
@@ -21,13 +26,24 @@ export function Sidebar() {
     c.title.toLowerCase().includes(searchQuery.toLowerCase()),
   )
 
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
   const handleNewChat = () => {
     createConversation()
+    onClose()
   }
 
   const handleSelect = (id: number) => {
     selectConversation(id)
     setEditingId(null)
+    onClose()
   }
 
   const handleDelete = async (e: React.MouseEvent, id: number) => {
@@ -50,7 +66,20 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="w-72 bg-secondary border-r border-border flex flex-col h-screen">
+    <>
+    {open && (
+      <button
+        type="button"
+        className="fixed inset-0 z-30 bg-black/50 md:hidden"
+        aria-label="Закрыть список диалогов"
+        onClick={onClose}
+      />
+    )}
+    <aside
+      className={`fixed inset-y-0 left-0 z-40 flex w-[min(18rem,88vw)] flex-col border-r border-border bg-secondary transition-transform duration-200 md:static md:z-auto md:h-full md:w-72 md:translate-x-0 ${
+        open ? 'translate-x-0' : '-translate-x-full'
+      }`}
+    >
       {/* Header */}
       <div className="p-4 border-b border-border">
         <button
@@ -71,7 +100,7 @@ export function Sidebar() {
             placeholder="Поиск диалогов..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-muted/50 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+            className="w-full rounded-lg border border-border bg-muted/50 py-2 pl-10 pr-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/50 md:text-sm"
           />
         </div>
       </div>
@@ -115,13 +144,13 @@ export function Sidebar() {
                         e.stopPropagation()
                         startEditing(conv)
                       }}
-                      className="opacity-0 group-hover:opacity-100 p-1 hover:bg-muted/60 rounded"
+                      className="p-1 hover:bg-muted/60 rounded md:opacity-0 md:group-hover:opacity-100"
                     >
                       <Edit3 size={14} />
                     </button>
                     <button
                       onClick={(e) => handleDelete(e, conv.id)}
-                      className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 rounded text-red-400"
+                      className="p-1 hover:bg-red-500/20 rounded text-red-400 md:opacity-0 md:group-hover:opacity-100"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -134,9 +163,10 @@ export function Sidebar() {
       </div>
 
       {/* Footer */}
-      <div className="p-4 border-t border-border text-xs text-muted-foreground text-center">
+      <div className="border-t border-border px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-xs text-muted-foreground">
         AI Assistant v0.1.0
       </div>
     </aside>
+    </>
   )
 }

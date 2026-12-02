@@ -13,10 +13,11 @@ interface ChatState {
   currentStreamingContent: string
   selectedFiles: UploadedFile[]
   isLoading: boolean
+  composerError: string | null
 
   // Actions
   loadConversations: () => Promise<void>
-  createConversation: (title?: string) => Promise<void>
+  createConversation: (title?: string) => Promise<Conversation | null>
   selectConversation: (id: number) => Promise<void>
   deleteConversation: (id: number) => Promise<void>
   renameConversation: (id: number, title: string) => Promise<void>
@@ -40,6 +41,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   currentStreamingContent: '',
   selectedFiles: [],
   isLoading: false,
+  composerError: null,
 
   loadConversations: async () => {
     try {
@@ -58,9 +60,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
         currentConversation: conversation,
         messages: [],
         selectedFiles: [],
+        composerError: null,
       }))
+      return conversation
     } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Не удалось создать диалог'
+      set({ composerError: detail.slice(0, 300) })
       console.error('Failed to create conversation:', error)
+      return null
     }
   },
 

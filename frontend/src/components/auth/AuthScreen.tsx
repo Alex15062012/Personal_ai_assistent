@@ -61,7 +61,7 @@ export function AuthScreen() {
   const shownError = localError || error
 
   return (
-    <div className="flex h-screen items-center justify-center bg-background p-4">
+    <div className="flex h-dvh items-center justify-center overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <h1 className="text-2xl font-semibold text-foreground">AI-ассистент</h1>
@@ -104,7 +104,7 @@ export function AuthScreen() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
-              className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+              className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none md:text-sm"
               placeholder="admin"
             />
           </div>
@@ -116,7 +116,7 @@ export function AuthScreen() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
-              className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+              className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none md:text-sm"
               placeholder="••••••••"
             />
           </div>
@@ -131,7 +131,7 @@ export function AuthScreen() {
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 autoComplete="new-password"
-                className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+                className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none md:text-sm"
                 placeholder="••••••••"
               />
             </div>

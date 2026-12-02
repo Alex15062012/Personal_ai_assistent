@@ -7,9 +7,16 @@
     @apply border-border;
   }
 
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
+    overflow: hidden;
   }
 
   ::-webkit-scrollbar {
@@ -33,6 +40,7 @@
 @layer components {
   .markdown-body {
     @apply space-y-4;
+    overflow-wrap: anywhere;
   }
 
   .markdown-body h1 {
@@ -75,8 +83,12 @@
     @apply bg-muted/50 px-2 py-1 rounded text-sm;
   }
 
+  .markdown-body img {
+    @apply max-w-full;
+  }
+
   .markdown-body table {
-    @apply w-full border-collapse my-4;
+    @apply my-4 block max-w-full overflow-x-auto border-collapse;
   }
 
   .markdown-body th {

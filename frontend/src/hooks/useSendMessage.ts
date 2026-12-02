@@ -7,7 +7,6 @@ import type { UploadedFile } from '@/types'
 
 export function useSendMessage() {
   const {
-    currentConversation,
     addMessage,
     startAssistantMessage,
     setGenerating,
@@ -20,12 +19,19 @@ export function useSendMessage() {
 
   const sendMessage = useCallback(
     async (content: string, files?: UploadedFile[]) => {
-      if (!currentConversation || !content.trim()) return
+      if (!content.trim()) return false
+
+      const store = useChatStore.getState()
+      let conversation = store.currentConversation
+      if (!conversation) {
+        conversation = await store.createConversation()
+      }
+      if (!conversation) return false
 
       // Create user message
       const userMessage = {
         id: Date.now(),
-        conversation_id: currentConversation.id,
+        conversation_id: conversation.id,
         role: 'user' as const,
         content,
         created_at: new Date().toISOString(),
@@ -51,7 +57,7 @@ export function useSendMessage() {
       try {
         await sendMessageStream(
           {
-            conversation_id: currentConversation.id,
+            conversation_id: conversation.id,
             role: 'user',
             content,
           },
@@ -75,8 +81,9 @@ export function useSendMessage() {
         console.error('Send message error:', error)
         setGenerating(false)
       }
+      return true
     },
-    [currentConversation, addMessage, startAssistantMessage, setGenerating, updateStreamingMessage, finishStreaming, setSelectedFiles],
+    [addMessage, startAssistantMessage, setGenerating, updateStreamingMessage, finishStreaming, setSelectedFiles],
   )
 
   const stopGeneration = useCallback(() => {

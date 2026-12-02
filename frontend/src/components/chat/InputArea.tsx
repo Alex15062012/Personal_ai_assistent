@@ -9,7 +9,7 @@ import type { UploadedFile } from '@/types'
 export function InputArea() {
   const [input, setInput] = useState('')
   const { sendMessage, stopGeneration } = useSendMessage()
-  const { isGenerating, selectedFiles, setSelectedFiles } = useChatStore()
+  const { isGenerating, selectedFiles, setSelectedFiles, composerError } = useChatStore()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const {
@@ -26,8 +26,8 @@ export function InputArea() {
     if (!input.trim() || isGenerating) return
 
     const message = input.trim()
-    setInput('')
-    await sendMessage(message, selectedFiles.length > 0 ? selectedFiles : undefined)
+    const sent = await sendMessage(message, selectedFiles.length > 0 ? selectedFiles : undefined)
+    if (sent) setInput('')
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -57,7 +57,7 @@ export function InputArea() {
   }, [input])
 
   return (
-    <div className="border-t border-border bg-secondary p-4">
+    <div className="border-t border-border bg-secondary px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-4">
       {/* Selected Files Preview */}
       {selectedFiles.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-3">
@@ -118,7 +118,7 @@ export function InputArea() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Напишите сообщение..."
-          className="flex-1 bg-transparent text-foreground placeholder:text-muted-foreground resize-none focus:outline-none text-sm min-h-[24px] max-h-48 py-2"
+          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none md:max-h-48 md:text-sm"
           disabled={isGenerating}
           rows={1}
         />
@@ -144,6 +144,10 @@ export function InputArea() {
           </button>
         )}
       </div>
+
+      {composerError && (
+        <p className="text-xs text-red-400 text-center mt-2">{composerError}</p>
+      )}
 
       {/* Hint */}
       <p className="text-xs text-muted-foreground text-center mt-2">
