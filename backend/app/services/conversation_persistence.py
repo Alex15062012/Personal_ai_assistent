@@ -19,7 +19,8 @@ def make_conversation_title(content: str, max_len: int = 60) -> str:
 
 def touch_conversation(conversation: Conversation, user_content: str | None = None) -> None:
     """Bump updated_at and, for a default title, rename from the first message."""
-    conversation.updated_at = datetime.now(timezone.utc)
+    # Naive UTC — same convention as Conversation model (Postgres TIMESTAMP).
+    conversation.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     if user_content is None:
         return
     current = (conversation.title or "").strip()

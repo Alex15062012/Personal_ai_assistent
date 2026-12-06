@@ -9,6 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 
+def _naive_utc_now() -> datetime:
+    """UTC timestamp without tzinfo — matches Postgres TIMESTAMP WITHOUT TIME ZONE."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class Conversation(Base):
     """User conversation (chat session)."""
 
@@ -24,11 +29,11 @@ class Conversation(Base):
     )
     context_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
-        default=lambda: datetime.now(timezone.utc), server_default=func.now()
+        default=_naive_utc_now, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=_naive_utc_now,
+        onupdate=_naive_utc_now,
         server_default=func.now(),
     )
 
