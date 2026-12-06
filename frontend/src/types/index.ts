@@ -32,9 +32,12 @@ export interface ToolResponse {
 export interface Conversation {
   id: number
   title: string
+  parent_id?: number | null
+  context_summary?: string | null
   created_at: string
   updated_at: string
   message_count?: number
+  branch_suggested?: boolean
   messages?: Message[]
 }
 

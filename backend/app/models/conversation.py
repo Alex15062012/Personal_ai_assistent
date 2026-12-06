@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy import String, Text, func
+from sqlalchemy import ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -16,6 +16,13 @@ class Conversation(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(500), default="Новый диалог")
+    parent_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("conversations.id", ondelete="SET NULL"),
+        nullable=True,
+        default=None,
+    )
+    context_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         default=lambda: datetime.now(timezone.utc), server_default=func.now()
     )
@@ -32,6 +39,11 @@ class Conversation(Base):
 
     files: Mapped[List["ConversationFile"]] = relationship(
         "ConversationFile", back_populates="conversation", cascade="all, delete-orphan"
+    )
+    parent: Mapped[Optional["Conversation"]] = relationship(
+        "Conversation",
+        remote_side="Conversation.id",
+        foreign_keys=[parent_id],
     )
 
     def __repr__(self) -> str:

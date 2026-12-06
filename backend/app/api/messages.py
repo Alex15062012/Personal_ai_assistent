@@ -5,6 +5,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.database import get_db
 from app.models.conversation import Conversation
@@ -30,6 +31,7 @@ async def get_message_history(
     query = (
         select(Message)
         .where(Message.conversation_id == conversation_id)
+        .options(selectinload(Message.attachments))
         .order_by(Message.created_at.asc())
         .offset(offset)
     )
@@ -64,8 +66,12 @@ async def create_message(
     )
     db.add(message)
     await db.flush()
-    await db.refresh(message)
-    return message
+    result = await db.execute(
+        select(Message)
+        .where(Message.id == message.id)
+        .options(selectinload(Message.attachments))
+    )
+    return result.scalar_one()
 
 
 @router.patch("/{message_id}")

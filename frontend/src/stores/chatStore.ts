@@ -4,6 +4,29 @@ import { create } from 'zustand'
 import type { Conversation, Message, UploadedFile } from '@/types'
 import * as api from '@/utils/api'
 
+const LAST_CONVERSATION_KEY = 'ai-assistant-last-conversation'
+
+function rememberConversationId(id: number | null): void {
+  if (typeof localStorage === 'undefined') return
+  if (id == null) localStorage.removeItem(LAST_CONVERSATION_KEY)
+  else localStorage.setItem(LAST_CONVERSATION_KEY, String(id))
+}
+
+function readRememberedConversationId(): number | null {
+  if (typeof localStorage === 'undefined') return null
+  const raw = localStorage.getItem(LAST_CONVERSATION_KEY)
+  if (!raw) return null
+  const id = Number(raw)
+  return Number.isFinite(id) ? id : null
+}
+
+export function makeConversationTitle(content: string, maxLen = 60): string {
+  const text = content.trim().replace(/\s+/g, ' ')
+  if (!text) return 'Новый диалог'
+  if (text.length <= maxLen) return text
+  return `${text.slice(0, maxLen - 1).trimEnd()}…`
+}
+
 interface ChatState {
   // State
   conversations: Conversation[]
@@ -14,13 +37,18 @@ interface ChatState {
   selectedFiles: UploadedFile[]
   isLoading: boolean
   composerError: string | null
+  branchSuggested: boolean
 
   // Actions
   loadConversations: () => Promise<void>
+  restoreLastConversation: () => Promise<void>
   createConversation: (title?: string) => Promise<Conversation | null>
+  branchCurrentConversation: (title?: string) => Promise<Conversation | null>
   selectConversation: (id: number) => Promise<void>
   deleteConversation: (id: number) => Promise<void>
   renameConversation: (id: number, title: string) => Promise<void>
+  setBranchSuggested: (value: boolean) => void
+  clearSessionState: () => void
   addMessage: (message: Message) => void
   startAssistantMessage: () => void
   updateStreamingMessage: (content: string) => void
@@ -42,31 +70,87 @@ export const useChatStore = create<ChatState>((set, get) => ({
   selectedFiles: [],
   isLoading: false,
   composerError: null,
+  branchSuggested: false,
 
   loadConversations: async () => {
     try {
       const conversations = await api.getConversations()
-      set({ conversations })
+      set((state) => {
+        const current = state.currentConversation
+        const refreshedCurrent = current
+          ? conversations.find((c) => c.id === current.id) ?? current
+          : null
+        return {
+          conversations,
+          currentConversation: refreshedCurrent
+          ? { ...refreshedCurrent }
+          : state.currentConversation,
+        branchSuggested: refreshedCurrent?.branch_suggested
+          ?? (typeof refreshedCurrent?.message_count === 'number'
+            ? refreshedCurrent.message_count >= 30
+            : state.branchSuggested),
+        }
+      })
     } catch (error) {
       console.error('Failed to load conversations:', error)
+    }
+  },
+
+  restoreLastConversation: async () => {
+    const { conversations, currentConversation, selectConversation } = get()
+    if (currentConversation) return
+    const remembered = readRememberedConversationId()
+    if (remembered != null && conversations.some((c) => c.id === remembered)) {
+      await selectConversation(remembered)
+      return
+    }
+    if (conversations.length > 0) {
+      await selectConversation(conversations[0].id)
     }
   },
 
   createConversation: async (title?: string) => {
     try {
       const conversation = await api.createConversation({ title: title || 'Новый диалог' })
+      rememberConversationId(conversation.id)
       set((state) => ({
         conversations: [conversation, ...state.conversations],
         currentConversation: conversation,
         messages: [],
         selectedFiles: [],
         composerError: null,
+        branchSuggested: false,
       }))
       return conversation
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Не удалось создать диалог'
       set({ composerError: detail.slice(0, 300) })
       console.error('Failed to create conversation:', error)
+      return null
+    }
+  },
+
+  branchCurrentConversation: async (title?: string) => {
+    const current = get().currentConversation
+    if (!current) return null
+    try {
+      const branch = await api.branchConversation(current.id, title || current.title)
+      rememberConversationId(branch.id)
+      const messages = await api.getMessageHistory(branch.id)
+      set((state) => ({
+        conversations: [branch, ...state.conversations.filter((c) => c.id !== branch.id)],
+        currentConversation: branch,
+        messages,
+        selectedFiles: [],
+        composerError: null,
+        branchSuggested: Boolean(branch.branch_suggested),
+        currentStreamingContent: '',
+      }))
+      return branch
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Не удалось создать ветку'
+      set({ composerError: detail.slice(0, 300) })
+      console.error('Failed to branch conversation:', error)
       return null
     }
   },
@@ -78,11 +162,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
         api.getConversation(id),
         api.getMessageHistory(id),
       ])
+      rememberConversationId(conversation.id)
       set({
         currentConversation: conversation,
         messages,
         currentStreamingContent: '',
         isLoading: false,
+        branchSuggested: Boolean(
+          conversation.branch_suggested
+          ?? (typeof conversation.message_count === 'number' && conversation.message_count >= 30)
+          ?? messages.length >= 30,
+        ),
       })
     } catch (error) {
       console.error('Failed to load conversation:', error)
@@ -93,11 +183,22 @@ export const useChatStore = create<ChatState>((set, get) => ({
   deleteConversation: async (id: number) => {
     try {
       await api.deleteConversation(id)
-      set((state) => ({
-        conversations: state.conversations.filter((c) => c.id !== id),
-        currentConversation: state.currentConversation?.id === id ? null : state.currentConversation,
-        messages: state.currentConversation?.id === id ? [] : state.messages,
-      }))
+      const state = get()
+      const remaining = state.conversations.filter((c) => c.id !== id)
+      const deletingCurrent = state.currentConversation?.id === id
+      if (deletingCurrent) {
+        rememberConversationId(remaining[0]?.id ?? null)
+        set({
+          conversations: remaining,
+          currentConversation: null,
+          messages: [],
+        })
+        if (remaining[0]) {
+          await get().selectConversation(remaining[0].id)
+        }
+        return
+      }
+      set({ conversations: remaining })
     } catch (error) {
       console.error('Failed to delete conversation:', error)
     }
@@ -108,10 +209,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const updated = await api.updateConversation(id, { title })
       set((state) => ({
         conversations: state.conversations.map((c) =>
-          c.id === id ? { ...c, title } : c,
+          c.id === id ? { ...c, title: updated.title } : c,
         ),
         currentConversation:
-          state.currentConversation?.id === id ? { ...state.currentConversation, title } : state.currentConversation,
+          state.currentConversation?.id === id
+            ? { ...state.currentConversation, title: updated.title }
+            : state.currentConversation,
       }))
     } catch (error) {
       console.error('Failed to rename conversation:', error)
@@ -185,5 +288,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setLoading: (loading: boolean) => {
     set({ isLoading: loading })
+  },
+
+  setBranchSuggested: (value: boolean) => {
+    set({ branchSuggested: value })
+  },
+
+  clearSessionState: () => {
+    set({
+      conversations: [],
+      currentConversation: null,
+      messages: [],
+      isGenerating: false,
+      currentStreamingContent: '',
+      selectedFiles: [],
+      isLoading: false,
+      composerError: null,
+      branchSuggested: false,
+    })
   },
 }))

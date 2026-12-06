@@ -2,6 +2,9 @@
 
 import { create } from 'zustand'
 import * as api from '@/utils/api'
+import { useChatStore } from '@/stores/chatStore'
+
+export type LogoutReason = 'manual' | 'idle' | 'unauthorized'
 
 interface AuthState {
   token: string | null
@@ -12,12 +15,18 @@ interface AuthState {
   isAuthenticated: boolean
   isReady: boolean
   error: string | null
+  /** Shown on the login screen after idle/auto logout; chats remain saved. */
+  sessionNotice: string | null
+  /** After first-run register: show the success screen before opening chat. */
+  registrationWelcome: string | null
 
   init: () => Promise<void>
   login: (username: string, password: string) => Promise<void>
   register: (username: string, password: string) => Promise<void>
-  logout: () => void
+  logout: (reason?: LogoutReason) => void
   clearError: () => void
+  clearSessionNotice: () => void
+  dismissRegistrationWelcome: () => void
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -28,10 +37,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   isReady: false,
   error: null,
+  sessionNotice: null,
+  registrationWelcome: null,
 
   init: async () => {
     // When the token becomes invalid anywhere in the app, drop to login.
-    api.setUnauthorizedHandler(() => get().logout())
+    api.setUnauthorizedHandler(() => get().logout('unauthorized'))
 
     try {
       const status = await api.getAuthStatus()
@@ -65,7 +76,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   login: async (username, password) => {
-    set({ error: null })
+    set({ error: null, sessionNotice: null })
     try {
       const result = await api.login(username, password)
       api.setAuthToken(result.access_token)
@@ -75,6 +86,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isAuthenticated: true,
         registered: true,
         error: null,
+        sessionNotice: null,
       })
     } catch (e) {
       set({ error: parseError(e) })
@@ -83,7 +95,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   register: async (username, password) => {
-    set({ error: null })
+    set({ error: null, sessionNotice: null, registrationWelcome: null })
     try {
       const result = await api.register(username, password)
       api.setAuthToken(result.access_token)
@@ -93,19 +105,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isAuthenticated: true,
         registered: true,
         error: null,
+        sessionNotice: null,
+        registrationWelcome: result.username,
       })
     } catch (e) {
-      set({ error: parseError(e) })
+      set({ error: parseError(e), registrationWelcome: null })
       throw e
     }
   },
 
-  logout: () => {
+  logout: (reason = 'manual') => {
     api.setAuthToken(null)
-    set({ token: null, username: null, isAuthenticated: false })
+    // Drop UI state only — conversations/messages remain in the database.
+    useChatStore.getState().clearSessionState()
+    const sessionNotice =
+      reason === 'idle'
+        ? 'Сессия закрыта из‑за бездействия более 5 минут. Вся переписка сохранена — войдите снова, чтобы продолжить.'
+        : null
+    set({
+      token: null,
+      username: null,
+      isAuthenticated: false,
+      sessionNotice,
+      registrationWelcome: null,
+    })
   },
 
   clearError: () => set({ error: null }),
+
+  clearSessionNotice: () => set({ sessionNotice: null }),
+
+  dismissRegistrationWelcome: () => set({ registrationWelcome: null }),
 }))
 
 function parseError(e: unknown): string {

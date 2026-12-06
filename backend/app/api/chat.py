@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings as app_settings
-from app.database import get_db
+from app.database import async_session_factory, get_db
 from app.models.conversation import Conversation
 from app.models.file import ConversationFile
 from app.models.message import Message
@@ -20,6 +20,8 @@ from app.schemas.message import MessageCreate, MessageRead
 from app.services.agent_loop import run_agent, run_agent_stream
 from app.services.ai_provider import AIProviderError, ai_provider
 from app.services.context_manager import context_manager
+from app.services.conversation_branch import collect_memory_chain, memory_system_prompt
+from app.services.conversation_persistence import touch_conversation
 from app.services.tool_manager import ToolCallError, tool_manager
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,9 @@ SYSTEM_PROMPT = """Ты — универсальный AI-ассистент. Т
 3. Если недостаточно информации, задай уточняющий вопрос
 4. Не выдумывай данные, значения или результаты
 5. Используй инструменты (tools) когда это уместно
-6. Отвечай на языке пользователя"""
+6. Отвечай на языке пользователя
+7. Если в системном контексте есть память предыдущих веток — опирайся на неё
+8. Если система просит предложить новую ветку — сделай это коротко в конце ответа"""
 
 
 @router.post("/send")
@@ -75,13 +79,14 @@ async def _process_message(data: MessageCreate, db: AsyncSession, stream: bool) 
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
 
-    # Save user message
+    # Save user message and keep the dialogue findable in the sidebar.
     user_message = Message(
         conversation_id=data.conversation_id,
         role="user",
         content=data.content,
     )
     db.add(user_message)
+    touch_conversation(conversation, data.content)
     await db.flush()
     await db.refresh(user_message)
 
@@ -95,7 +100,7 @@ async def _process_message(data: MessageCreate, db: AsyncSession, stream: bool) 
 
     # Build messages for AI (including available uploaded files)
     files = await _load_conversation_files(data.conversation_id, db)
-    messages = _build_ai_messages(history, files)
+    messages = await _build_ai_messages(history, files, conversation, db)
     file_registry = _build_file_registry(files)
 
     tools = _safe_get_tools()
@@ -127,9 +132,11 @@ async def _process_message(data: MessageCreate, db: AsyncSession, stream: bool) 
         total_tokens=result.total_tokens or None,
     )
     db.add(assistant_message)
+    touch_conversation(conversation)
     await db.flush()
     await db.refresh(assistant_message)
 
+    message_count = len(history) + 1  # history already includes the new user turn
     return {
         "message": assistant_message,
         "tool_calls": tool_calls_all,
@@ -137,6 +144,9 @@ async def _process_message(data: MessageCreate, db: AsyncSession, stream: bool) 
         "rounds": result.rounds,
         "stop_reason": result.stop_reason,
         "usage": {"total_tokens": result.total_tokens},
+        "suggest_branch": message_count >= app_settings.CONVERSATION_BRANCH_THRESHOLD,
+        "message_count": message_count,
+        "branch_title": conversation.title,
     }
 
 
@@ -151,15 +161,18 @@ async def _process_message_stream(data: MessageCreate, db: AsyncSession):
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
 
-    # Save user message
+    # Save the user turn before streaming starts, so a failed/aborted
+    # model call still leaves the dialogue in history.
     user_message = Message(
         conversation_id=data.conversation_id,
         role="user",
         content=data.content,
     )
     db.add(user_message)
+    touch_conversation(conversation, data.content)
     await db.flush()
     await db.refresh(user_message)
+    await db.commit()
 
     # Get conversation history
     history_result = await db.execute(
@@ -171,27 +184,35 @@ async def _process_message_stream(data: MessageCreate, db: AsyncSession):
 
     # Build messages for AI (including available uploaded files)
     files = await _load_conversation_files(data.conversation_id, db)
-    messages = _build_ai_messages(history, files)
+    messages = await _build_ai_messages(history, files, conversation, db)
     file_registry = _build_file_registry(files)
     tools = _safe_get_tools()
+    history_count = len(history)
+    suggest_branch = history_count >= app_settings.CONVERSATION_BRANCH_THRESHOLD
 
     async def _tool_runner(tool_calls, registry):
         return await tool_manager.execute_multiple_tools(tool_calls, registry)
 
+    conversation_id = data.conversation_id
+
     async def _persist(parts, calls, results) -> None:
-        """Save whatever assistant content was produced so far."""
+        """Save assistant output in a fresh session (stream outlives request DB)."""
         if not parts and not calls:
             return
-        db.add(
-            Message(
-                conversation_id=data.conversation_id,
-                role="assistant",
-                content="".join(parts),
-                tool_calls=json.dumps(calls, ensure_ascii=False) if calls else None,
-                tool_responses=json.dumps(results, ensure_ascii=False) if results else None,
+        async with async_session_factory() as session:
+            session.add(
+                Message(
+                    conversation_id=conversation_id,
+                    role="assistant",
+                    content="".join(parts),
+                    tool_calls=json.dumps(calls, ensure_ascii=False) if calls else None,
+                    tool_responses=json.dumps(results, ensure_ascii=False) if results else None,
+                )
             )
-        )
-        await db.commit()
+            conv = await session.get(Conversation, conversation_id)
+            if conv is not None:
+                touch_conversation(conv)
+            await session.commit()
 
     async def generate():
         full_parts: list[str] = []
@@ -220,7 +241,7 @@ async def _process_message_stream(data: MessageCreate, db: AsyncSession):
                 elif etype == "final":
                     stop_reason = event.get("stop_reason", "final")
                     rounds = event.get("rounds", 0)
-                    yield f"data: {json.dumps({'done': True, 'stop_reason': stop_reason, 'rounds': rounds}, ensure_ascii=False)}\n\n"
+                    yield f"data: {json.dumps({'done': True, 'stop_reason': stop_reason, 'rounds': rounds, 'suggest_branch': suggest_branch, 'message_count': history_count, 'branch_title': conversation.title}, ensure_ascii=False)}\n\n"
                 elif etype == "error":
                     yield f"data: {json.dumps({'error': event['error']}, ensure_ascii=False)}\n\n"
 
@@ -252,9 +273,11 @@ async def _process_message_stream(data: MessageCreate, db: AsyncSession):
     )
 
 
-def _build_ai_messages(
+async def _build_ai_messages(
     history: list[Message],
-    files: list[ConversationFile] | None = None,
+    files: list[ConversationFile] | None,
+    conversation: Conversation,
+    db: AsyncSession,
 ) -> list[dict]:
     """Build messages list for AI from conversation history.
 
@@ -263,6 +286,11 @@ def _build_ai_messages(
     The backend resolves each file_id to a path with access control.
     """
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+    memory_blocks = await collect_memory_chain(db, conversation)
+    memory_prompt = memory_system_prompt(memory_blocks)
+    if memory_prompt:
+        messages.append({"role": "system", "content": memory_prompt})
 
     if files:
         listing = "\n".join(
@@ -274,6 +302,19 @@ def _build_ai_messages(
             "content": (
                 "Доступные загруженные файлы. Для вызова инструментов передавай "
                 f"указанный file_id (не путь):\n{listing}"
+            ),
+        })
+
+    threshold = app_settings.CONVERSATION_BRANCH_THRESHOLD
+    if len(history) >= max(threshold - 2, 1):
+        messages.append({
+            "role": "system",
+            "content": (
+                f"В этом диалоге уже {len(history)} сообщений "
+                f"(порог новой ветки — {threshold}). "
+                f"В конце ответа кратко предложи открыть новую ветку "
+                f"с названием «{conversation.title}»: память о беседе "
+                "будет перенесена автоматически."
             ),
         })
 

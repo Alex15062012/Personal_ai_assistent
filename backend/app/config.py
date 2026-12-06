@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # --- Context Management ---
     MAX_CONTEXT_MESSAGES: int = 50
     CONTEXT_SUMMARIZATION_THRESHOLD: int = 20
+    # After this many stored messages the UI/assistant suggests a new branch.
+    CONVERSATION_BRANCH_THRESHOLD: int = 30
+    # How many ancestor summaries to inject into a branched chat.
+    CONVERSATION_MEMORY_DEPTH: int = 3
 
     # --- Agent (multi-round Tool Calling) ---
     AGENT_MAX_ROUNDS: int = 5           # max model<->tools iterations

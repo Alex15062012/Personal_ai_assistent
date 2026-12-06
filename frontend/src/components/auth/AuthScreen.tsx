@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Loader2, LogIn, UserPlus } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
+import { RegistrationErrorHints } from './RegistrationResult'
 
 export function AuthScreen() {
-  const { registered, login, register, error, clearError } = useAuthStore()
+  const { registered, login, register, error, clearError, sessionNotice, clearSessionNotice } =
+    useAuthStore()
 
   // On first run (no admin yet) default to the registration form.
   const [mode, setMode] = useState<'login' | 'register'>(
@@ -20,15 +22,21 @@ export function AuthScreen() {
   }, [registered])
 
   const isRegister = mode === 'register'
+  const firstRun = registered === false
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLocalError(null)
     clearError()
+    clearSessionNotice()
 
     if (!username.trim() || !password) return
 
     if (isRegister) {
+      if (username.trim().length < 3) {
+        setLocalError('Логин должен быть не короче 3 символов')
+        return
+      }
       if (password.length < 8) {
         setLocalError('Пароль должен быть не короче 8 символов')
         return
@@ -61,9 +69,9 @@ export function AuthScreen() {
   const shownError = localError || error
 
   return (
-    <div className="flex h-dvh items-center justify-center overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
+    <div className="flex h-dvh w-full max-w-[100vw] items-center justify-center overflow-x-hidden overflow-y-auto overscroll-contain bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="box-border mx-auto w-full max-w-sm py-6">
+        <div className="mb-6 text-center sm:mb-8">
           <h1 className="text-2xl font-semibold text-foreground">AI-ассистент</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {isRegister
@@ -72,7 +80,24 @@ export function AuthScreen() {
           </p>
         </div>
 
-        {/* Mode tabs — hide the Login tab when no admin exists yet. */}
+        {isRegister && (
+          <div className="mb-4 rounded-xl border border-border bg-secondary/50 px-3 py-2.5 text-xs text-muted-foreground">
+            {firstRun ? (
+              <>
+                Это <span className="text-foreground">первый и единственный</span> вход в
+                систему. После успешной регистрации откроется ассистент — сохраните логин и
+                пароль.
+              </>
+            ) : (
+              <>
+                Повторная регистрация недоступна: администратор уже создан. Если аккаунт ваш —
+                перейдите ко входу.
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Mode tabs — hide when no admin exists yet (only registration makes sense). */}
         {registered !== false && (
           <div className="mb-6 flex rounded-lg border border-border bg-secondary p-1 text-sm">
             <button
@@ -137,16 +162,39 @@ export function AuthScreen() {
             </div>
           )}
 
-          {shownError && (
-            <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">
-              {shownError}
+          {sessionNotice && (
+            <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary">
+              {sessionNotice}
             </p>
+          )}
+
+          {shownError && isRegister && (
+            <RegistrationErrorHints
+              detail={shownError}
+              canSwitchToLogin={registered !== false}
+              onSwitchToLogin={() => switchMode('login')}
+            />
+          )}
+
+          {shownError && !isRegister && (
+            <div className="space-y-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              <p className="font-medium text-red-300">Вход не выполнен</p>
+              <p>{shownError}</p>
+              <div className="border-t border-red-500/20 pt-2 text-muted-foreground">
+                <p className="mb-1 font-medium text-foreground/80">Что сделать</p>
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>Проверьте логин и пароль.</li>
+                  <li>Если админ ещё не создан — откройте вкладку «Регистрация».</li>
+                  <li>Убедитесь, что сервер ассистента запущен.</li>
+                </ul>
+              </div>
+            </div>
           )}
 
           <button
             type="submit"
-            disabled={submitting || !username.trim() || !password}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={submitting || !username.trim() || !password || (isRegister && !confirm)}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? (
               <Loader2 size={16} className="animate-spin" />

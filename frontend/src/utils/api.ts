@@ -151,6 +151,16 @@ export async function deleteConversation(id: number): Promise<void> {
   if (!response.ok) handleUnauthorized(response.status)
 }
 
+export async function branchConversation(
+  id: number,
+  title?: string,
+): Promise<Conversation> {
+  return request<Conversation>(`/conversations/${id}/branch`, {
+    method: 'POST',
+    body: JSON.stringify(title ? { title } : {}),
+  })
+}
+
 // --- Messages ---
 
 export async function getMessageHistory(conversationId: number): Promise<Message[]> {
@@ -166,11 +176,17 @@ export async function getMessageHistory(conversationId: number): Promise<Message
 
 // --- Chat (Streaming) ---
 
+export interface StreamDoneMeta {
+  suggest_branch?: boolean
+  message_count?: number
+  branch_title?: string
+}
+
 export async function sendMessageStream(
   data: ChatRequest,
   onChunk: (chunk: string) => void,
   onError: (error: string) => void,
-  onDone: () => void,
+  onDone: (meta?: StreamDoneMeta) => void,
   signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/chat/send/stream`, {
@@ -195,13 +211,21 @@ export async function sendMessageStream(
 
   const decoder = new TextDecoder()
   let buffer = ''
+  let doneMeta: StreamDoneMeta | undefined
+  let finished = false
+
+  const finish = () => {
+    if (finished) return
+    finished = true
+    onDone(doneMeta)
+  }
 
   try {
     while (true) {
       const { done, value } = await reader.read()
 
       if (done) {
-        onDone()
+        finish()
         break
       }
 
@@ -214,7 +238,7 @@ export async function sendMessageStream(
           const data = line.slice(6)
 
           if (data === '[DONE]') {
-            onDone()
+            finish()
             break
           }
 
@@ -224,6 +248,12 @@ export async function sendMessageStream(
               onChunk(parsed.content)
             } else if (parsed.error) {
               onError(parsed.error)
+            } else if (parsed.done) {
+              doneMeta = {
+                suggest_branch: Boolean(parsed.suggest_branch),
+                message_count: parsed.message_count,
+                branch_title: parsed.branch_title,
+              }
             }
           } catch {
             // Skip unparseable chunks

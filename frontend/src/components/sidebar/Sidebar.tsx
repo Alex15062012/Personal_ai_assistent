@@ -1,6 +1,7 @@
-import { Plus, Search, Trash2, Edit3 } from 'lucide-react'
+import { Plus, Search, Trash2, Edit3, GitBranch, BookOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useChatStore } from '@/stores/chatStore'
+import { HelpGuide } from './HelpGuide'
 
 interface SidebarProps {
   open: boolean
@@ -15,25 +16,30 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     selectConversation,
     deleteConversation,
     renameConversation,
-    loadConversations,
   } = useChatStore()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editTitle, setEditTitle] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const filteredConversations = conversations.filter((c) =>
     c.title.toLowerCase().includes(searchQuery.toLowerCase()),
   )
 
   useEffect(() => {
-    if (!open) return
+    if (!open && !helpOpen) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      if (helpOpen) {
+        setHelpOpen(false)
+        return
+      }
+      onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, helpOpen, onClose])
 
   const handleNewChat = () => {
     createConversation()
@@ -70,14 +76,14 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     {open && (
       <button
         type="button"
-        className="fixed inset-0 z-30 bg-black/50 md:hidden"
+        className="fixed inset-0 z-30 bg-black/50 lg:hidden"
         aria-label="Закрыть список диалогов"
         onClick={onClose}
       />
     )}
     <aside
-      className={`fixed inset-y-0 left-0 z-40 flex w-[min(18rem,88vw)] flex-col border-r border-border bg-secondary transition-transform duration-200 md:static md:z-auto md:h-full md:w-72 md:translate-x-0 ${
-        open ? 'translate-x-0' : '-translate-x-full'
+      className={`fixed inset-y-0 left-0 z-40 flex w-[min(20rem,92vw)] flex-col border-r border-border bg-secondary pt-[env(safe-area-inset-top)] transition-transform duration-200 ease-out lg:static lg:z-auto lg:h-full lg:w-72 lg:translate-x-0 lg:pt-0 ${
+        open ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:shadow-none'
       }`}
     >
       {/* Header */}
@@ -100,7 +106,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             placeholder="Поиск диалогов..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-lg border border-border bg-muted/50 py-2 pl-10 pr-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/50 md:text-sm"
+            className="w-full rounded-lg border border-border bg-muted/50 py-2.5 pl-10 pr-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/50 lg:py-2 lg:text-sm"
           />
         </div>
       </div>
@@ -138,19 +144,27 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                   />
                 ) : (
                   <>
-                    <span className="flex-1 text-sm truncate">{conv.title}</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+                      {conv.parent_id ? (
+                        <GitBranch size={12} className="shrink-0 text-primary/80" aria-label="Ветка" />
+                      ) : null}
+                      <span className="truncate">{conv.title}</span>
+                      {typeof conv.message_count === 'number' && conv.message_count > 0 && (
+                        <span className="shrink-0 text-xs text-muted-foreground/70">{conv.message_count}</span>
+                      )}
+                    </span>
                     <button
                       onClick={(e) => {
                         e.stopPropagation()
                         startEditing(conv)
                       }}
-                      className="p-1 hover:bg-muted/60 rounded md:opacity-0 md:group-hover:opacity-100"
+                      className="rounded p-2 hover:bg-muted/60 lg:opacity-0 lg:group-hover:opacity-100"
                     >
                       <Edit3 size={14} />
                     </button>
                     <button
                       onClick={(e) => handleDelete(e, conv.id)}
-                      className="p-1 hover:bg-red-500/20 rounded text-red-400 md:opacity-0 md:group-hover:opacity-100"
+                      className="rounded p-2 text-red-400 hover:bg-red-500/20 lg:opacity-0 lg:group-hover:opacity-100"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -163,10 +177,19 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </div>
 
       {/* Footer */}
-      <div className="border-t border-border px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-xs text-muted-foreground">
-        AI Assistant v0.1.0
+      <div className="border-t border-border px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/50"
+        >
+          <BookOpen size={14} className="text-primary" />
+          Инструкция
+        </button>
+        <p className="text-center text-xs text-muted-foreground">AI Assistant v0.1.0</p>
       </div>
     </aside>
+    <HelpGuide open={helpOpen} onClose={() => setHelpOpen(false)} />
     </>
   )
 }

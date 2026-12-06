@@ -1,9 +1,11 @@
 // Hook for sending messages with streaming
 
 import { useRef, useCallback } from 'react'
-import { useChatStore } from '@/stores/chatStore'
+import { makeConversationTitle, useChatStore } from '@/stores/chatStore'
 import { sendMessageStream } from '@/utils/api'
 import type { UploadedFile } from '@/types'
+
+const DEFAULT_TITLES = new Set(['Новый диалог', 'Новый чат', ''])
 
 export function useSendMessage() {
   const {
@@ -23,8 +25,11 @@ export function useSendMessage() {
 
       const store = useChatStore.getState()
       let conversation = store.currentConversation
+      const title = makeConversationTitle(content)
       if (!conversation) {
-        conversation = await store.createConversation()
+        conversation = await store.createConversation(title)
+      } else if (DEFAULT_TITLES.has((conversation.title || '').trim())) {
+        void store.renameConversation(conversation.id, title)
       }
       if (!conversation) return false
 
@@ -53,11 +58,12 @@ export function useSendMessage() {
 
       const controller = new AbortController()
       abortControllerRef.current = controller
+      const conversationId = conversation.id
 
       try {
         await sendMessageStream(
           {
-            conversation_id: conversation.id,
+            conversation_id: conversationId,
             role: 'user',
             content,
           },
@@ -70,16 +76,24 @@ export function useSendMessage() {
             console.error('Streaming error:', error)
             updateStreamingMessage(`⚠️ Не удалось получить ответ: ${error}`)
             finishStreaming()
+            void useChatStore.getState().loadConversations()
           },
-          // onDone
-          () => {
+          // onDone — refresh sidebar titles/order; keep the open dialogue
+          (meta) => {
             finishStreaming()
+            if (meta?.suggest_branch) {
+              useChatStore.getState().setBranchSuggested(true)
+            } else if (typeof meta?.message_count === 'number') {
+              useChatStore.getState().setBranchSuggested(meta.message_count >= 30)
+            }
+            void useChatStore.getState().loadConversations()
           },
           controller.signal,
         )
       } catch (error) {
         console.error('Send message error:', error)
         setGenerating(false)
+        void useChatStore.getState().loadConversations()
       }
       return true
     },

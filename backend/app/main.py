@@ -16,6 +16,26 @@ from app.utils.auth import require_auth, require_auth_for_download
 logger = logging.getLogger(__name__)
 
 
+def _ensure_conversation_branch_columns(sync_conn) -> None:
+    """Add branch/memory columns on existing SQLite/Postgres installs."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(sync_conn)
+    if "conversations" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("conversations")}
+    statements: list[str] = []
+    if "parent_id" not in existing:
+        statements.append(
+            "ALTER TABLE conversations ADD COLUMN parent_id INTEGER "
+            "REFERENCES conversations(id) ON DELETE SET NULL"
+        )
+    if "context_summary" not in existing:
+        statements.append("ALTER TABLE conversations ADD COLUMN context_summary TEXT")
+    for statement in statements:
+        sync_conn.execute(text(statement))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan — startup and shutdown events."""
@@ -35,6 +55,7 @@ async def lifespan(app: FastAPI):
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_ensure_conversation_branch_columns)
     logger.info("Database tables ensured.")
 
     yield

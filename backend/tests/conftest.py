@@ -80,13 +80,18 @@ async def db_engine():
 
 
 @pytest_asyncio.fixture
-async def client(db_engine):
+async def client(db_engine, monkeypatch):
     """HTTP client with the DB dependency overridden to in-memory SQLite."""
     from app.main import app
+    import app.database as app_database
+    import app.api.chat as chat_api
 
     session_factory = async_sessionmaker(
         db_engine, class_=AsyncSession, expire_on_commit=False
     )
+    # Streaming persist uses this factory directly; keep it on the test DB.
+    monkeypatch.setattr(app_database, "async_session_factory", session_factory)
+    monkeypatch.setattr(chat_api, "async_session_factory", session_factory)
 
     async def _get_db_override():
         async with session_factory() as session:

@@ -57,24 +57,25 @@ export function InputArea() {
   }, [input])
 
   return (
-    <div className="border-t border-border bg-secondary px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-4">
+    <div className="shrink-0 border-t border-border bg-secondary px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
+      <div className="mx-auto w-full max-w-3xl">
       {/* Selected Files Preview */}
       {selectedFiles.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-3">
+        <div className="mb-3 flex flex-wrap gap-2">
           {selectedFiles.map((file: UploadedFile) => (
             <div
               key={file.id}
-              className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 rounded-lg text-xs group"
+              className="group flex max-w-full items-center gap-2 rounded-lg bg-muted/50 px-3 py-1.5 text-xs"
             >
               {file.preview ? (
-                <img src={file.preview} alt={file.name} className="w-8 h-8 object-cover rounded" />
+                <img src={file.preview} alt={file.name} className="h-8 w-8 rounded object-cover" />
               ) : (
                 <span className="text-lg">📄</span>
               )}
-              <span className="max-w-32 truncate">{file.name}</span>
+              <span className="max-w-[10rem] truncate sm:max-w-32">{file.name}</span>
               <button
                 onClick={() => removeFile(file.id)}
-                className="p-0.5 hover:bg-muted-foreground/20 rounded-full transition-colors"
+                className="rounded-full p-1.5 transition-colors hover:bg-muted-foreground/20"
               >
                 <X size={12} />
               </button>
@@ -85,7 +86,7 @@ export function InputArea() {
 
       {/* Input Container */}
       <div
-        className={`relative flex items-end gap-2 p-3 bg-muted/30 border rounded-xl transition-colors ${
+        className={`relative flex items-end gap-1.5 rounded-xl border bg-muted/30 p-2 transition-colors sm:gap-2 sm:p-3 ${
           isDragging ? 'border-primary bg-primary/5' : 'border-border'
         }`}
         onDragOver={handleDragOver}
@@ -96,7 +97,7 @@ export function InputArea() {
         <button
           onClick={triggerFileInput}
           disabled={isGenerating}
-          className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-lg transition-colors disabled:opacity-50"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
           title="Прикрепить файл"
         >
           <Paperclip size={20} />
@@ -118,7 +119,7 @@ export function InputArea() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Напишите сообщение..."
-          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none md:max-h-48 md:text-sm"
+          className="max-h-36 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none sm:max-h-48 sm:min-h-[24px] sm:text-sm"
           disabled={isGenerating}
           rows={1}
         />
@@ -127,7 +128,7 @@ export function InputArea() {
         {isGenerating ? (
           <button
             onClick={stopGeneration}
-            className="flex items-center gap-1.5 px-3 py-2 bg-red-500/20 text-red-400 hover:bg-red-500/30 rounded-lg transition-colors text-sm"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-red-500/20 px-3 text-sm text-red-400 transition-colors hover:bg-red-500/30"
             title="Остановить генерацию"
           >
             <Square size={14} fill="currentColor" />
@@ -137,7 +138,7 @@ export function InputArea() {
           <button
             onClick={handleSubmit}
             disabled={!input.trim()}
-            className="p-2 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             title="Отправить"
           >
             <Send size={18} />
@@ -146,13 +147,14 @@ export function InputArea() {
       </div>
 
       {composerError && (
-        <p className="text-xs text-red-400 text-center mt-2">{composerError}</p>
+        <p className="mt-2 break-words text-center text-xs text-red-400">{composerError}</p>
       )}
 
       {/* Hint */}
-      <p className="text-xs text-muted-foreground text-center mt-2">
+      <p className="mt-2 hidden text-center text-xs text-muted-foreground sm:block">
         AI может допускать ошибки. Проверяйте важную информацию.
       </p>
+      </div>
     </div>
   )
 }
