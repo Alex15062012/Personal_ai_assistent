@@ -22,6 +22,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
+  const [creating, setCreating] = useState(false)
 
   const filteredConversations = conversations.filter((c) =>
     c.title.toLowerCase().includes(searchQuery.toLowerCase()),
@@ -41,9 +42,15 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [open, helpOpen, onClose])
 
-  const handleNewChat = () => {
-    createConversation()
-    onClose()
+  const handleNewChat = async () => {
+    if (creating) return
+    setCreating(true)
+    try {
+      await createConversation()
+      onClose()
+    } finally {
+      setCreating(false)
+    }
   }
 
   const handleSelect = (id: number) => {
@@ -82,18 +89,22 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       />
     )}
     <aside
-      className={`fixed inset-y-0 left-0 z-40 flex w-[min(20rem,92vw)] flex-col border-r border-border bg-secondary pt-[env(safe-area-inset-top)] transition-transform duration-200 ease-out lg:static lg:z-auto lg:h-full lg:w-72 lg:translate-x-0 lg:pt-0 ${
-        open ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:shadow-none'
+      className={`fixed inset-y-0 left-0 z-40 flex w-[min(20rem,92vw)] flex-col border-r border-border bg-secondary pt-[env(safe-area-inset-top)] transition-transform duration-200 ease-out lg:static lg:z-auto lg:h-full lg:w-72 lg:translate-x-0 lg:pointer-events-auto lg:pt-0 ${
+        open
+          ? 'pointer-events-auto translate-x-0 shadow-2xl'
+          : 'pointer-events-none -translate-x-full lg:shadow-none'
       }`}
     >
       {/* Header */}
       <div className="p-4 border-b border-border">
         <button
-          onClick={handleNewChat}
-          className="w-full flex items-center gap-2 px-4 py-3 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-opacity"
+          type="button"
+          onClick={() => void handleNewChat()}
+          disabled={creating}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-70"
         >
           <Plus size={18} />
-          <span>Новый чат</span>
+          <span>{creating ? 'Создание…' : 'Новый чат'}</span>
         </button>
       </div>
 

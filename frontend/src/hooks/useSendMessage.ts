@@ -58,7 +58,11 @@ export function useSendMessage() {
 
       const controller = new AbortController()
       abortControllerRef.current = controller
+      useChatStore.getState().setStreamAbort(controller)
       const conversationId = conversation.id
+
+      const stillCurrentStream = () =>
+        useChatStore.getState().streamAbort === controller
 
       try {
         await sendMessageStream(
@@ -69,18 +73,23 @@ export function useSendMessage() {
           },
           // onChunk
           (chunk) => {
+            if (!stillCurrentStream()) return
             updateStreamingMessage(chunk)
           },
           // onError — show the reason in the assistant bubble instead of failing silently
           (error) => {
+            if (!stillCurrentStream()) return
             console.error('Streaming error:', error)
             updateStreamingMessage(`⚠️ Не удалось получить ответ: ${error}`)
             finishStreaming()
+            useChatStore.getState().setStreamAbort(null)
             void useChatStore.getState().loadConversations()
           },
           // onDone — refresh sidebar titles/order; keep the open dialogue
           (meta) => {
+            if (!stillCurrentStream()) return
             finishStreaming()
+            useChatStore.getState().setStreamAbort(null)
             if (meta?.suggest_branch) {
               useChatStore.getState().setBranchSuggested(true)
             } else if (typeof meta?.message_count === 'number') {
@@ -91,8 +100,10 @@ export function useSendMessage() {
           controller.signal,
         )
       } catch (error) {
+        if (!stillCurrentStream()) return true
         console.error('Send message error:', error)
         setGenerating(false)
+        useChatStore.getState().setStreamAbort(null)
         void useChatStore.getState().loadConversations()
       }
       return true
@@ -103,6 +114,7 @@ export function useSendMessage() {
   const stopGeneration = useCallback(() => {
     abortControllerRef.current?.abort()
     abortControllerRef.current = null
+    useChatStore.getState().setStreamAbort(null)
     // Keep the text already received and just stop the "typing" state.
     finishStreaming()
   }, [finishStreaming])

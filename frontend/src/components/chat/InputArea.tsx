@@ -9,7 +9,8 @@ import type { UploadedFile } from '@/types'
 export function InputArea() {
   const [input, setInput] = useState('')
   const { sendMessage, stopGeneration } = useSendMessage()
-  const { isGenerating, selectedFiles, setSelectedFiles, composerError } = useChatStore()
+  const { isGenerating, selectedFiles, setSelectedFiles, composerError, composerFocusNonce } =
+    useChatStore()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const {
@@ -40,9 +41,15 @@ export function InputArea() {
   const handleFileSelect = (files: FileList | null) => {
     if (files?.length) {
       const uploaded = handleFiles(files)
-      uploaded.forEach((u) => {
-        setSelectedFiles([...selectedFiles, { ...u, id: crypto.randomUUID() }])
-      })
+      const next = uploaded.map((u) => ({
+        id: crypto.randomUUID(),
+        file: u.file,
+        preview: u.preview,
+        name: u.file.name,
+        size: u.file.size,
+        type: u.file.type,
+      }))
+      setSelectedFiles([...selectedFiles, ...next])
     }
   }
 
@@ -55,6 +62,15 @@ export function InputArea() {
       textareaRef.current.style.height = 'auto'
     }
   }, [input])
+
+  useEffect(() => {
+    if (!composerFocusNonce) return
+    // Defer until after drawer close / layout settle on mobile.
+    const id = window.setTimeout(() => {
+      textareaRef.current?.focus({ preventScroll: true })
+    }, 50)
+    return () => window.clearTimeout(id)
+  }, [composerFocusNonce])
 
   return (
     <div className="shrink-0 border-t border-border bg-secondary px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">

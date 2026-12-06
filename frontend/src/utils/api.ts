@@ -47,6 +47,13 @@ function handleUnauthorized(status: number): void {
   if (status === 401 && onUnauthorized) onUnauthorized()
 }
 
+/** Auth form endpoints: a 401 here means bad credentials, not an expired session. */
+const NO_SESSION_LOGOUT_ON_401 = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/status',
+])
+
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers)
   headers.set('Content-Type', 'application/json')
@@ -58,7 +65,9 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   })
 
   if (!response.ok) {
-    handleUnauthorized(response.status)
+    if (!NO_SESSION_LOGOUT_ON_401.has(endpoint)) {
+      handleUnauthorized(response.status)
+    }
     const error = await response.text()
     throw new Error(`API Error ${response.status}: ${error}`)
   }

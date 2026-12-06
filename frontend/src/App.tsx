@@ -25,6 +25,7 @@ function App() {
     dismissRegistrationWelcome,
   } = useAuthStore()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [creatingChat, setCreatingChat] = useState(false)
 
   useEffect(() => {
     init()
@@ -43,6 +44,17 @@ function App() {
       cancelled = true
     }
   }, [isAuthenticated, registrationWelcome, loadConversations, restoreLastConversation])
+
+  const handleNewChat = async () => {
+    if (creatingChat) return
+    setCreatingChat(true)
+    try {
+      await createConversation()
+      setSidebarOpen(false)
+    } finally {
+      setCreatingChat(false)
+    }
+  }
 
   if (!isReady) {
     return (
@@ -70,7 +82,7 @@ function App() {
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-1 border-b border-border px-2 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] text-sm sm:gap-2 lg:gap-3 lg:px-4 lg:py-2">
+        <div className="relative z-10 flex items-center gap-1 border-b border-border px-2 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] text-sm sm:gap-2 lg:gap-3 lg:px-4 lg:py-2">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -81,11 +93,9 @@ function App() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              createConversation()
-              setSidebarOpen(false)
-            }}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground lg:hidden"
+            onClick={() => void handleNewChat()}
+            disabled={creatingChat}
+            className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50 lg:hidden"
             aria-label="Новый чат"
           >
             <Plus size={20} />
@@ -95,8 +105,9 @@ function App() {
           </span>
           {username && <span className="hidden shrink-0 text-muted-foreground md:inline">{username}</span>}
           <button
-            onClick={logout}
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            type="button"
+            onClick={() => logout('manual')}
+            className="relative z-10 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
             title="Выйти"
           >
             <LogOut size={16} />

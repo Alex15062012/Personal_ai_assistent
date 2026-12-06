@@ -114,12 +114,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: (reason = 'manual') => {
+  logout: (reason: LogoutReason = 'manual') => {
+    // Guard against onClick={logout} passing a click event as `reason`.
+    const safeReason: LogoutReason =
+      reason === 'idle' || reason === 'unauthorized' || reason === 'manual'
+        ? reason
+        : 'manual'
+
     api.setAuthToken(null)
     // Drop UI state only — conversations/messages remain in the database.
+    // Also aborts any in-flight chat stream so it cannot update state after logout.
     useChatStore.getState().clearSessionState()
     const sessionNotice =
-      reason === 'idle'
+      safeReason === 'idle'
         ? 'Сессия закрыта из‑за бездействия более 5 минут. Вся переписка сохранена — войдите снова, чтобы продолжить.'
         : null
     set({
@@ -128,6 +135,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isAuthenticated: false,
       sessionNotice,
       registrationWelcome: null,
+      error:
+        safeReason === 'unauthorized' ? 'Сессия истекла. Войдите снова.' : null,
     })
   },
 

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type RefObject } from 'react'
+import { useState, useRef } from 'react'
 
 interface UseFileUploadOptions {
   maxSizeMB?: number

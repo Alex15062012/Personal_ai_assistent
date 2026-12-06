@@ -10,7 +10,7 @@ interface MessageBubbleProps {
   isLast: boolean
 }
 
-export function MessageBubble({ message, isLast }: MessageBubbleProps) {
+export function MessageBubble({ message }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false)
   const isUser = message.role === 'user'
 
@@ -54,7 +54,7 @@ export function MessageBubble({ message, isLast }: MessageBubbleProps) {
           )}
         </div>
 
-        {message.content ? (
+        {typeof message.content === 'string' && message.content.length > 0 ? (
           <div className="markdown-body text-sm">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
@@ -86,15 +86,28 @@ export function MessageBubble({ message, isLast }: MessageBubbleProps) {
         )}
 
         {/* Attachments */}
-        {message.attachments && message.attachments.length > 0 && (
+        {Array.isArray(message.attachments) && message.attachments.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3">
-            {message.attachments.map((file) => (
-              <div key={file.id} className="flex max-w-full items-center gap-2 rounded-lg bg-muted/40 px-3 py-1.5 text-xs">
-                <span className="text-muted-foreground">📎</span>
-                <span className="max-w-[12rem] truncate text-foreground sm:max-w-xs">{file.original_filename}</span>
-                <span className="text-muted-foreground">({(file.file_size / 1024).toFixed(1)} КБ)</span>
-              </div>
-            ))}
+            {message.attachments.map((file, index) => {
+              const sizeKb =
+                typeof file.file_size === 'number' && Number.isFinite(file.file_size)
+                  ? (file.file_size / 1024).toFixed(1)
+                  : null
+              return (
+                <div
+                  key={file.id ?? `att-${index}`}
+                  className="flex max-w-full items-center gap-2 rounded-lg bg-muted/40 px-3 py-1.5 text-xs"
+                >
+                  <span className="text-muted-foreground">📎</span>
+                  <span className="max-w-[12rem] truncate text-foreground sm:max-w-xs">
+                    {file.original_filename || 'файл'}
+                  </span>
+                  {sizeKb != null && (
+                    <span className="text-muted-foreground">({sizeKb} КБ)</span>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </div>

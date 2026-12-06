@@ -28,7 +28,6 @@ export function AuthScreen() {
     e.preventDefault()
     setLocalError(null)
     clearError()
-    clearSessionNotice()
 
     if (!username.trim() || !password) return
 
@@ -51,8 +50,10 @@ export function AuthScreen() {
     try {
       if (isRegister) await register(username.trim(), password)
       else await login(username.trim(), password)
+      // Clear idle notice only after a successful login/register.
+      clearSessionNotice()
     } catch {
-      // store.error is already populated
+      // store.error is already populated; keep sessionNotice visible on failure
     } finally {
       setSubmitting(false)
     }

@@ -38,6 +38,9 @@ interface ChatState {
   isLoading: boolean
   composerError: string | null
   branchSuggested: boolean
+  /** Bumped to ask InputArea to focus the composer (e.g. after «Новый чат»). */
+  composerFocusNonce: number
+  streamAbort: AbortController | null
 
   // Actions
   loadConversations: () => Promise<void>
@@ -49,6 +52,8 @@ interface ChatState {
   renameConversation: (id: number, title: string) => Promise<void>
   setBranchSuggested: (value: boolean) => void
   clearSessionState: () => void
+  setStreamAbort: (controller: AbortController | null) => void
+  requestComposerFocus: () => void
   addMessage: (message: Message) => void
   startAssistantMessage: () => void
   updateStreamingMessage: (content: string) => void
@@ -59,6 +64,8 @@ interface ChatState {
   removeSelectedFile: (id: string) => void
   setLoading: (loading: boolean) => void
 }
+
+const DEFAULT_DRAFT_TITLES = new Set(['Новый диалог', 'Новый чат', ''])
 
 export const useChatStore = create<ChatState>((set, get) => ({
   // Initial state
@@ -71,6 +78,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isLoading: false,
   composerError: null,
   branchSuggested: false,
+  composerFocusNonce: 0,
+  streamAbort: null,
 
   loadConversations: async () => {
     try {
@@ -97,29 +106,47 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   restoreLastConversation: async () => {
-    const { conversations, currentConversation, selectConversation } = get()
+    const { conversations, currentConversation } = get()
     if (currentConversation) return
     const remembered = readRememberedConversationId()
-    if (remembered != null && conversations.some((c) => c.id === remembered)) {
-      await selectConversation(remembered)
-      return
-    }
-    if (conversations.length > 0) {
-      await selectConversation(conversations[0].id)
-    }
+    const targetId =
+      remembered != null && conversations.some((c) => c.id === remembered)
+        ? remembered
+        : conversations[0]?.id
+    if (targetId == null) return
+    // Bail if the user already opened/created a chat while we were deciding.
+    if (get().currentConversation) return
+    await get().selectConversation(targetId)
   },
 
   createConversation: async (title?: string) => {
+    const state = get()
+    // Reuse an empty draft so «Новый чат» is not a no-op on mobile (same empty screen).
+    if (
+      !title
+      && state.currentConversation
+      && state.messages.length === 0
+      && DEFAULT_DRAFT_TITLES.has((state.currentConversation.title || '').trim())
+    ) {
+      set((s) => ({
+        composerError: null,
+        selectedFiles: [],
+        composerFocusNonce: s.composerFocusNonce + 1,
+      }))
+      return state.currentConversation
+    }
+
     try {
       const conversation = await api.createConversation({ title: title || 'Новый диалог' })
       rememberConversationId(conversation.id)
-      set((state) => ({
-        conversations: [conversation, ...state.conversations],
+      set((prev) => ({
+        conversations: [conversation, ...prev.conversations],
         currentConversation: conversation,
         messages: [],
         selectedFiles: [],
         composerError: null,
         branchSuggested: false,
+        composerFocusNonce: prev.composerFocusNonce + 1,
       }))
       return conversation
     } catch (error) {
@@ -294,7 +321,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ branchSuggested: value })
   },
 
+  setStreamAbort: (controller: AbortController | null) => {
+    set({ streamAbort: controller })
+  },
+
+  requestComposerFocus: () => {
+    set((state) => ({ composerFocusNonce: state.composerFocusNonce + 1 }))
+  },
+
   clearSessionState: () => {
+    const { streamAbort } = get()
+    try {
+      streamAbort?.abort()
+    } catch {
+      /* ignore */
+    }
     set({
       conversations: [],
       currentConversation: null,
@@ -305,6 +346,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       isLoading: false,
       composerError: null,
       branchSuggested: false,
+      streamAbort: null,
     })
   },
 }))
